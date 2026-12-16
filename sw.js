@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hk-trip-map-v1';
+const CACHE_NAME = 'hk-trip-map-v2';
 const ASSETS = [
   './',
   './index.html',
