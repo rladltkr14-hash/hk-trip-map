@@ -1,0 +1,1631 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="홍콩지도">
+<meta name="theme-color" content="#0e2044">
+<title>홍콩·마카오 지도 139</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --navy: #0e2044;
+    --food: #ef4444;
+    --cafe: #f97316;
+    --spot: #2563eb;
+    --shop: #10b981;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+    background: var(--bg); color: var(--text); overflow: hidden;
+  }
+  #map {
+    position: absolute; inset: 0; z-index: 1; background: #e5e7eb;
+  }
+  /* Top floating controls */
+  .top-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+    padding: calc(env(safe-area-inset-top, 10px) + 8px) 12px 8px;
+    pointer-events: none;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .search-row {
+    display: flex; gap: 8px; pointer-events: auto;
+  }
+  .search-box {
+    flex: 1; display: flex; align-items: center; gap: 8px;
+    background: rgba(255,255,255,0.96); backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-radius: 14px; padding: 0 12px; height: 44px;
+    box-shadow: 0 4px 16px rgba(15,23,42,0.12);
+    border: 1px solid rgba(226,232,240,0.8);
+  }
+  .search-box input {
+    border: none; outline: none; background: transparent; width: 100%;
+    font-size: 15px; color: var(--text);
+  }
+  .search-clear {
+    border: none; background: #e2e8f0; color: #475569;
+    width: 22px; height: 22px; border-radius: 50%; font-size: 12px;
+    display: none; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .view-btn {
+    height: 44px; padding: 0 14px; border-radius: 14px; border: none;
+    background: var(--navy); color: #fff; font-size: 14px; font-weight: 600;
+    box-shadow: 0 4px 16px rgba(15,23,42,0.18); cursor: pointer;
+    display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .chip-row {
+    display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+    pointer-events: auto; scrollbar-width: none;
+  }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip {
+    border: 1px solid rgba(226,232,240,0.9); background: rgba(255,255,255,0.95);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: #334155; border-radius: 20px; padding: 7px 12px;
+    font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    box-shadow: 0 2px 8px rgba(15,23,42,0.08);
+    transition: all 0.15s ease;
+  }
+  .chip.active {
+    background: var(--navy); color: #fff; border-color: var(--navy);
+  }
+  /* Map quick action buttons */
+  .fab-group {
+    position: fixed; right: 12px; bottom: calc(env(safe-area-inset-bottom, 16px) + 20px);
+    z-index: 900; display: flex; flex-direction: column; gap: 10px;
+    transition: bottom 0.25s ease;
+  }
+  .fab-group.shifted {
+    bottom: calc(env(safe-area-inset-bottom, 16px) + 280px);
+  }
+  .fab {
+    width: 46px; height: 46px; border-radius: 50%; border: none;
+    background: rgba(255,255,255,0.96); color: var(--text);
+    box-shadow: 0 4px 14px rgba(15,23,42,0.18);
+    font-size: 19px; display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .fab.gps-on { background: #2563eb; color: #fff; }
+  .area-pills {
+    position: fixed; left: 12px; bottom: calc(env(safe-area-inset-bottom, 16px) + 20px);
+    z-index: 900; display: flex; gap: 6px;
+    transition: bottom 0.25s ease;
+  }
+  .area-pills.shifted {
+    bottom: calc(env(safe-area-inset-bottom, 16px) + 280px);
+  }
+  .area-pill {
+    border: none; background: rgba(255,255,255,0.95); color: #1e293b;
+    padding: 8px 12px; border-radius: 18px; font-size: 12.5px; font-weight: 600;
+    box-shadow: 0 3px 10px rgba(15,23,42,0.14); cursor: pointer;
+  }
+  /* Custom Pin */
+  .pin-wrap {
+    display: flex; align-items: center; justify-content: center;
+  }
+  .pin-dot {
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 2.5px solid #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.32);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; color: #fff; transition: transform 0.15s ease;
+  }
+  .pin-dot.selected {
+    transform: scale(1.28);
+    box-shadow: 0 0 0 4px rgba(14,32,68,0.28), 0 4px 12px rgba(0,0,0,0.4);
+  }
+  /* Bottom Sheet */
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1100;
+    background: #fff; border-radius: 22px 22px 0 0;
+    box-shadow: 0 -8px 30px rgba(15,23,42,0.18);
+    padding: 10px 18px calc(env(safe-area-inset-bottom, 12px) + 14px);
+    transform: translateY(110%);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    max-height: 62vh; overflow-y: auto;
+  }
+  .sheet.open { transform: translateY(0); }
+  .sheet-handle {
+    width: 38px; height: 4px; border-radius: 2px; background: #cbd5e1;
+    margin: 0 auto 12px;
+  }
+  .sheet-head {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  }
+  .cat-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px;
+    margin-bottom: 6px;
+  }
+  .dist-tag {
+    font-size: 12px; font-weight: 600; color: #2563eb; margin-left: 6px;
+  }
+  .sheet-title {
+    margin: 0 0 10px; font-size: 19px; font-weight: 800; line-height: 1.3;
+    color: #0f172a;
+  }
+  .close-btn {
+    border: none; background: #f1f5f9; color: #475569;
+    width: 32px; height: 32px; border-radius: 50%; font-size: 16px;
+    cursor: pointer; flex-shrink: 0;
+  }
+  .desc-card {
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px;
+    padding: 12px 14px; margin-bottom: 14px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .desc-line {
+    font-size: 14px; line-height: 1.52; color: #1e293b; word-break: keep-all;
+  }
+  .desc-label {
+    display: inline-block; font-weight: 700; color: #0e2044; margin-right: 4px;
+  }
+  .sheet-actions {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .btn-primary {
+    background: #0e2044; color: #fff; text-decoration: none;
+    padding: 13px 10px; border-radius: 13px; font-size: 14px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn-secondary {
+    background: #eff6ff; color: #1d4ed8; text-decoration: none;
+    padding: 13px 10px; border-radius: 13px; font-size: 14px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  /* List View */
+  .list-view {
+    position: fixed; inset: 0; z-index: 950; background: #f1f5f9;
+    padding: calc(env(safe-area-inset-top, 10px) + 108px) 12px calc(env(safe-area-inset-bottom, 16px) + 16px);
+    overflow-y: auto; display: none;
+  }
+  .list-view.open { display: block; }
+  .list-count {
+    font-size: 12.5px; font-weight: 700; color: #64748b; margin: 0 4px 8px;
+  }
+  .list-card {
+    background: #fff; border-radius: 15px; padding: 13px 14px; margin-bottom: 9px;
+    box-shadow: 0 1px 4px rgba(15,23,42,0.06); border: 1px solid #e2e8f0;
+    cursor: pointer;
+  }
+  .list-card-top {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;
+  }
+  .list-card-name {
+    font-size: 16px; font-weight: 800; color: #0f172a; margin-bottom: 5px;
+  }
+  .list-card-desc {
+    font-size: 13px; line-height: 1.45; color: #475569;
+  }
+  .user-dot {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #2563eb; border: 3px solid #fff;
+    box-shadow: 0 0 0 6px rgba(37,99,235,0.25);
+  }
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div class="top-bar">
+  <div class="search-row">
+    <div class="search-box">
+      <span>🔍</span>
+      <input id="searchInput" type="search" placeholder="장소·메뉴·지역 검색 (139곳)" autocomplete="off">
+      <button id="searchClear" class="search-clear" type="button">✕</button>
+    </div>
+    <button id="viewToggle" class="view-btn" type="button">📋 목록</button>
+  </div>
+  <div class="chip-row" id="chipRow">
+    <button class="chip active" data-cat="ALL">전체 139</button>
+    <button class="chip" data-cat="🍚 밥집">🍚 밥집 33</button>
+    <button class="chip" data-cat="☕ 카페·디저트">☕ 카페·디저트 45</button>
+    <button class="chip" data-cat="📸 갈만한 데 (포토·야경)">📸 포토·야경 43</button>
+    <button class="chip" data-cat="🛍️ 숙소·쇼핑">🛍️ 숙소·쇼핑 18</button>
+  </div>
+</div>
+
+<div class="area-pills" id="areaPills">
+  <button class="area-pill" data-lat="22.288" data-lng="114.185" data-zoom="13">🇭🇰 홍콩</button>
+  <button class="area-pill" data-lat="22.172" data-lng="113.552" data-zoom="13">🇲🇴 마카오</button>
+  <button class="area-pill" data-lat="22.2899" data-lng="114.1932" data-zoom="16">🏨 숙소</button>
+</div>
+
+<div class="fab-group" id="fabGroup">
+  <button id="gpsBtn" class="fab" type="button" title="내 위치">📍</button>
+</div>
+
+<div id="listView" class="list-view">
+  <div id="listCount" class="list-count"></div>
+  <div id="listItems"></div>
+</div>
+
+<div id="sheet" class="sheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <div>
+      <span id="sheetBadge" class="cat-badge"></span>
+      <span id="sheetDist" class="dist-tag"></span>
+      <h2 id="sheetTitle" class="sheet-title"></h2>
+    </div>
+    <button id="sheetClose" class="close-btn" type="button">✕</button>
+  </div>
+  <div id="sheetDesc" class="desc-card"></div>
+  <div class="sheet-actions">
+    <a id="btnDir" class="btn-primary" href="#" target="_blank" rel="noopener">🧭 구글 지도 길찾기</a>
+    <a id="btnOpen" class="btn-secondary" href="#" target="_blank" rel="noopener">🗺️ 구글 지도 열기</a>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+const PLACES = [
+  {
+    "id": 1,
+    "cat": "🍚 밥집",
+    "name": "캄와 카페 (몽콕)",
+    "desc": "[12/17(목) 10:05] 몽콕 대표 로컬 차찬탱(홍콩식 조식당)\n• 유명: 갓 구운 파인애플번(버터 추가), 에그타르트, 홍콩식 밀크티\n• 주소: 45-47 Bute St, Mong Kok, Kowloon / 내 메모: 파인애플번·밀크티 필수",
+    "lat": 22.322274,
+    "lng": 114.169719
+  },
+  {
+    "id": 2,
+    "cat": "🍚 밥집",
+    "name": "얏퉁힌 (이튼 HK)",
+    "desc": "[12/17(목) 12:45 예약 확정] 미슐랭 1스타 정통 광동식 딤섬 레스토랑\n• 유명: 하가우·샤오마이 등 고급 딤섬, 허니 글레이즈 차슈\n• 주소: Level B2, Eaton HK, 380 Nathan Rd, Jordan / 내 메모: 예약 필수·평일 점심 할인",
+    "lat": 22.30804,
+    "lng": 114.171708
+  },
+  {
+    "id": 3,
+    "cat": "🍚 밥집",
+    "name": "호주우유공사",
+    "desc": "[12/19(토) 아침] 줄 서서 먹는 홍콩식 브런치 노포 (목요일 휴무)\n• 유명: 몽글몽글한 스크램블 에그 토스트, 스팀 밀크 푸딩, 마카로니 수프\n• 주소: 47 Parkes St, Jordan, Kowloon",
+    "lat": 22.304628,
+    "lng": 114.170544
+  },
+  {
+    "id": 4,
+    "cat": "🍚 밥집",
+    "name": "Fat J Char Siu (1순위)",
+    "desc": "[12/19(토) 점심 1순위] 파인다이닝 셰프의 완차이 차슈판 맛집 (12~16시/17~21시)\n• 유명: 반숙 쌍계란 차슈 덮밥(HK$88), 부드러운 스페인산 돼지 차슈\n• 팁: 웨이팅·합석 있음 / 주소: 2 Landale St, Wan Chai",
+    "lat": 22.277231,
+    "lng": 114.169423
+  },
+  {
+    "id": 5,
+    "cat": "🍚 밥집",
+    "name": "Chukfo Taipan (플랜 B)",
+    "desc": "[12/19(토) 점심 플랜 B] 완차이 가성비 로컬 바비큐 덮밥집 (09:30~20:30, 브레이크 없음)\n• 유명: 쌍계란 차슈판(HK$60), 차슈+로스트포크 등 4종 고기 덮밥\n• 팁: 영어 메뉴·친절 / 주소: 2-3 Triangle St, Wan Chai",
+    "lat": 22.276215,
+    "lng": 114.174334
+  },
+  {
+    "id": 6,
+    "cat": "🍚 밥집",
+    "name": "카우키 (센트럴)",
+    "desc": "[12/19(토)] 90년 전통 센트럴 소고기 국수 노포 (현금만 가능)\n• 유명: 맑은 육수 양지 소고기 국수, 카레 소고기 힘줄(스지) 국수\n• 주소: 21 Gough St, Central",
+    "lat": 22.284241,
+    "lng": 114.152508
+  },
+  {
+    "id": 7,
+    "cat": "🍚 밥집",
+    "name": "쏸라펀 본점",
+    "desc": "[12/18(금) 10:15 마카오] 마카오 현지인 1티어 산라분(매콤새콤 당면) 노포\n• 유명: 탱글한 고구마 당면 + 진한 마라·흑식초 국물 (1그릇 반씩 추천)\n• 팁: 현금만 가능, 오전 10시 오픈 직후 방문",
+    "lat": 22.1922,
+    "lng": 113.5481
+  },
+  {
+    "id": 8,
+    "cat": "🍚 밥집",
+    "name": "세이기 카페 (반도점)",
+    "desc": "[12/18(금) 10:50 마카오] ★추천·아침 동선 — 50년 전통 숯불구이 쭈빠빠오·밀크티 맛집\n• 유명: 두툼한 스크램블 에그·땅콩버터 토스트, 진한 항아리 아이스 밀크티\n• 팁: 쏸라펀에서 택시 5분 이동 · 본점은 평일 08:00~14:30(주말 휴무)이라 12/18(금) 오전에 맞음",
+    "lat": 22.1927,
+    "lng": 113.538
+  },
+  {
+    "id": 9,
+    "cat": "🍚 밥집",
+    "name": "레이힌 카페 (타이파)",
+    "desc": "[12/18(금) 마카오 점심] 박명수 극찬 마카오 현지 차찬탱 (07:00~18:00, 화요일 휴무)\n• 유명: 닭고기 찌빠빠오, 통버터·쪽파 스크램블 에그 토스트, 레몬티\n• 팁: 현금·카카오페이 가능 / 내 메모: 아침 방문 추천·밀크티 굿",
+    "lat": 22.1576,
+    "lng": 113.5528
+  },
+  {
+    "id": 10,
+    "cat": "🍚 밥집",
+    "name": "소다빙실 & 레몬첼로",
+    "desc": "[12/18(금) 마카오] 타이파 빌리지 백종원 쭈빠빠오 + 맞은편 수제 젤라또\n• 유명: 소다빙실 파인애플번 쭈빠빠오·땅콩 토스트 / 레몬첼로 젤라또\n• 팁: 쭈빠빠오 고기에 뼈가 있으니 주의",
+    "lat": 22.1536,
+    "lng": 113.5554
+  },
+  {
+    "id": 11,
+    "cat": "🍚 밥집",
+    "name": "베네시안 (북방관)",
+    "desc": "[12/18(금) 18:30 마카오 저녁 예약: 1912151] 베네시안 24시간 북경·쓰촨 요리점\n• 유명: 마라 꿔바로우·수타 탄탄면·가지튀김·마파두부\n• 위치: 베네시안 마카오 1층 카지노 입구 인근",
+    "lat": 22.1484,
+    "lng": 113.5624
+  },
+  {
+    "id": 12,
+    "cat": "🍚 밥집",
+    "name": "시스터 와 (Sister Wah)",
+    "desc": "[후보 · 숙소 인근 틴하우 소고기 국수 맛집]\n• 유명: 맑고 시원한 국물의 소고기 양지국수, 무 추가·라조장 곁들이기\n• 팁·주소: 매일 11:00~22:45 · 호텔 알렉산드라 도보 12분(0.8km) · 13 Electric Rd, Tin Hau / 내 메모: 소고기 양지머리국수, 무조림",
+    "lat": 22.283179,
+    "lng": 114.191549
+  },
+  {
+    "id": 13,
+    "cat": "🍚 밥집",
+    "name": "원 딤섬 (One Dim Sum)",
+    "desc": "[12/17(목) 점심 후보] 미슐랭 빕구르망 가성비 딤섬, 프린스에드워드 (매일 09:00~23:00)\n• 유명: 하가우·샤오마이·차슈바오, 새우 볶음면 (1인 HK$60~100)\n• 팁: G/F, 209A Tung Choi St, Prince Edward / 내 메모: 가성비 딤섬집",
+    "lat": 22.325482,
+    "lng": 114.169148
+  },
+  {
+    "id": 14,
+    "cat": "🍚 밥집",
+    "name": "딤딤섬 (몽콕점)",
+    "desc": "[후보 · 몽콕 딤섬 맛집]\n• 유명: 하가우·샤오마이·가지튀김·크리스피 창펀\n• 팁·주소: 매일 10:00~24:00 (몽콕 캄와 카페 근처) / 106 Tung Choi St, Mong Kok",
+    "lat": 22.3200607,
+    "lng": 114.1705378
+  },
+  {
+    "id": 15,
+    "cat": "🍚 밥집",
+    "name": "딤섬스퀘어 (Dim Sum Square)",
+    "desc": "[후보 · 셩완 가성비 딤섬]\n• 유명: 크리스피 차슈바오(바삭한 차슈번)·하가우·새우창펀\n• 팁·주소: 매일 10:00~22:00 (메이슨 포켓·소호 인근) / 78 Jervois St, Sheung Wan",
+    "lat": 22.284886,
+    "lng": 114.1513815
+  },
+  {
+    "id": 16,
+    "cat": "🍚 밥집",
+    "name": "란퐁유엔 (센트럴 본점)",
+    "desc": "[후보 · 센트럴 소호 차찬텡] ★추천·노점 감성 — 1952년부터 이어진 홍콩 대표 차찬텡\n• 유명: 시야토스트(프렌치토스트)·실크스타킹 밀크티·치킨 누들\n• 팁·주소: 월~토 08:30~18:00 (일요일 휴무, 현금 위주) / 2 Gage St, Central",
+    "lat": 22.2825613,
+    "lng": 114.153951
+  },
+  {
+    "id": 17,
+    "cat": "🍚 밥집",
+    "name": "침차이키 (센트럴 본점)",
+    "desc": "[후보 · 센트럴 미쉐린 완탕면]\n• 유명: 탱글한 새우완탕면·삼보완탕면(완탕+어묵+소고기)\n• 팁·주소: 매일 11:00~21:30 (란퐁유엔 도보 1분) / 98 Wellington St, Central",
+    "lat": 22.2829758,
+    "lng": 114.1544256
+  },
+  {
+    "id": 18,
+    "cat": "🍚 밥집",
+    "name": "쿤키완탕면 (청사완 본점)",
+    "desc": "[후보 · 청사완 미쉐린 주승면]\n• 유명: 대나무 제면 완탕면·새우알 비빔면\n• 팁·주소: 매일 10:00~21:00 (구룡 서북쪽 청사완역 인근) / 1 Wing Lung St, Cheung Sha Wan",
+    "lat": 22.3369649,
+    "lng": 114.1576966
+  },
+  {
+    "id": 19,
+    "cat": "🍚 밥집",
+    "name": "선콰이헝 (차이완)",
+    "desc": "[후보 · 차이완] 60년 전통 정통 광둥식 차슈·소랍 로컬 노포 (안성재 셰프 유튜브 소개)\n• 유명: 맥아당 발라 구운 정통 차슈 (갓 나오는 시간 09:30/12:30/15:30/17:30경 추천)\n• 팁·주소: 매일 08:00~20:00 · 매장 협소해 포장 추천(한글 메뉴판 있음) · Chai Wan Rd 345號",
+    "lat": 22.2645782,
+    "lng": 114.2402797
+  },
+  {
+    "id": 20,
+    "cat": "🍚 밥집",
+    "name": "감패이 (완차이점)",
+    "desc": "[완차이 · ★제일 추천] 미슐랭 1스타 로스트구스 전문점\n• 유명: 로스트구스 1/4·1/2, 차슈, 구스기름 밥\n• 팁·주소: 매일 11:30~21:30 · 웨이팅 길어 오픈 직후나 15시 사이 노림 · 226 Hennessy Rd, Wan Chai",
+    "lat": 22.277642,
+    "lng": 114.175305
+  },
+  {
+    "id": 21,
+    "cat": "🍚 밥집",
+    "name": "얏록 로스트구스 (센트럴)",
+    "desc": "[후보 · 센트럴] 미슐랭 빕구르망 거위구이 노포\n• 유명: 로스트구스 다리·반마리, 차슈\n• 팁·주소: 매일 10:00~20:30 · Stanley St 34-38, Central · 타이퀸 도보 2분",
+    "lat": 22.2824956,
+    "lng": 114.1552995
+  },
+  {
+    "id": 22,
+    "cat": "🍚 밥집",
+    "name": "막스 누들 (센트럴 본점)",
+    "desc": "[센트럴 · ★제일 추천] 1968년부터 이어온 완탕면 노포\n• 유명: 새우 완탕면(작은 그릇), 소고기 완탕면\n• 팁·주소: 매일 11:00~21:00 · 그릇이 작아 먹투어에 적합 · 77 Wellington St, Central",
+    "lat": 22.283,
+    "lng": 114.1546339
+  },
+  {
+    "id": 23,
+    "cat": "🍚 밥집",
+    "name": "막스 누들 (침사추이점)",
+    "desc": "[후보 · 침사추이] 막스 누들 침사추이점, 12/17 점심 후보\n• 유명: 새우 완탕면, 차슈 콘지\n• 팁·주소: 매일 10:00~23:00 · 19 Lock Rd, Tsim Sha Tsui",
+    "lat": 22.2972512,
+    "lng": 114.1714282
+  },
+  {
+    "id": 24,
+    "cat": "🍚 밥집",
+    "name": "청흥키 (침사추이 본점)",
+    "desc": "[침사추이 · ★제일 추천] 미슐랭 빕구르망 상하이식 군만두(생전빵)\n• 유명: 육즙 가득 군만두 4개, 게살·새우 군만두\n• 팁·주소: 매일 09:00~21:00 · 갓 나온 것만 제맛이라 웨이팅 감수 · 48 Lock Rd, Tsim Sha Tsui",
+    "lat": 22.2976589,
+    "lng": 114.1716428
+  },
+  {
+    "id": 25,
+    "cat": "🍚 밥집",
+    "name": "청흥키 (센트럴점)",
+    "desc": "[후보 · 센트럴] 청흥키 센트럴점, 리 가든·란퐁유엔 근처\n• 유명: 상하이식 군만두, 새우 군만두\n• 팁·주소: 매일 09:00~21:00 · 48 Lyndhurst Terrace, Central",
+    "lat": 22.2824365,
+    "lng": 114.1534651
+  },
+  {
+    "id": 26,
+    "cat": "🍚 밥집",
+    "name": "정두 (IFC몰점)",
+    "desc": "[센트럴 · ★제일 추천] 미슐랭 완탕면·죽 전문점 IFC점\n• 유명: 새우 완탕면, 소고기 볶음면, 피단 죽\n• 팁·주소: 매일 11:00~22:00 · IFC몰 3층 3016-18호, 8 Finance St, Central",
+    "lat": 22.284658,
+    "lng": 114.1579706
+  },
+  {
+    "id": 27,
+    "cat": "🍚 밥집",
+    "name": "하홍기 (히산플레이스점)",
+    "desc": "[코즈웨이베이 · 정두 타임스퀘어점 대체] 같은 그룹 미슐랭 1스타 완탕면·죽\n• 유명: 새우 완탕면, 우육면, 유니 짜장\n• 팁·주소: 매일 11:00~22:00 · 히산플레이스 12층, 500 Hennessy Rd, Causeway Bay",
+    "lat": 22.2798079,
+    "lng": 114.1837883
+  },
+  {
+    "id": 28,
+    "cat": "🍚 밥집",
+    "name": "웡치케이 (세나도 광장점)",
+    "desc": "[마카오 반도 · ★제일 추천] 1946년부터 이어온 세나도 광장 앞 완탕면 노포\n• 유명: 새우알 비빔면(하자 로우면), 완탕면, 죽\n• 팁·주소: 매일 09:30~21:00 · 17 Largo do Senado · 12/18 오전 세나도 광장 동선",
+    "lat": 22.1942037,
+    "lng": 113.5402119
+  },
+  {
+    "id": 29,
+    "cat": "🍚 밥집",
+    "name": "Angus Cafe (반도빙실)",
+    "desc": "[12/19(토) 08:00 후보 · 숙소 도보 3분 로컬 조식]\n• 유명: 햄 마카로니·스크램블에그 토스트·포크찹 세트 (HK$42~53)\n• 팁·주소: 월~토 06:30 오픈(마감 18:00~20:45 정보 갈림)·일요일 휴무 → 토요일 방문 문제없음 · 현금·옥토퍼스",
+    "lat": 22.2882304,
+    "lng": 114.1918253
+  },
+  {
+    "id": 30,
+    "cat": "🍚 밥집",
+    "name": "와소 카페 · 침사추이점 (Waso Cafe)",
+    "desc": "[후보] 침사추이 인기 차찬탱 (매일 08:00~22:00, ★3.8)\n• 유명: 시그니처 파인애플번(버터·계란·토마토), 에그 샐러드 토스트, 토마토 수프 마카로니\n• 주소: 10 Granville Rd, Tsim Sha Tsui",
+    "lat": 22.3000348,
+    "lng": 114.1721665
+  },
+  {
+    "id": 31,
+    "cat": "🍚 밥집",
+    "name": "와소 카페 · 완차이점 (Waso Cafe)",
+    "desc": "[후보] 완차이 인기 차찬탱 (매일 08:00~21:30, ★3.7)\n• 유명: 시그니처 파인애플번, 포크찹 토마토 수프 마카로니, 밀크티\n• 주소: 272 Jaffe Rd, Wan Chai",
+    "lat": 22.2792067,
+    "lng": 114.1775186
+  },
+  {
+    "id": 32,
+    "cat": "🍚 밥집",
+    "name": "린흥 티하우스 · 셩완점 (Lin Heung Lau)",
+    "desc": "[후보 · 12/19(토) 아침 동선] 2026년 5월 센트럴에서 이전한 100년 전통 카트 딤섬 맛집 (매일 06:00~24:00)\n• 유명: 하가우, 시우마이, 창펀, 메추리알 시우마이, 에그타르트 (한 판 HK$25~42 + 차값 HK$18)\n• 팁·주소: 셩완역 B출구 도보 2분 · 카트에서 직접 찜기 열어 골라오는 방식 (전통 카트 딤섬은 주로 오전~16:30)",
+    "lat": 22.2866844,
+    "lng": 114.1522941
+  },
+  {
+    "id": 33,
+    "cat": "🍚 밥집",
+    "name": "린흥 티하우스 · 침사추이점 (Lin Heung Lau)",
+    "desc": "[후보 · 심야·야식 가능] 침사추이 킴벌리 로드에 새로 연 린흥 티하우스 지점 (24시간/심야 영업)\n• 유명: 하가우, 시우마이, 창펀 등 전통 광둥식 카트 딤섬\n• 팁·주소: 침사추이역 B2출구 도보 약 5분 · Cheung Lee Commercial Building 1-2/F",
+    "lat": 22.300917,
+    "lng": 114.1731733
+  },
+  {
+    "id": 34,
+    "cat": "☕ 카페·디저트",
+    "name": "K11 아트몰 · Silk.(실크)",
+    "desc": "[12/17(목)] 홍콩 MZ세대 1위 프리미엄 밀크티 전문점 (매일 11~22시)\n• 유명: 스무스 킹(Smooth King, 흑당 버블·치즈폼), 스무스 블랙\n• 팁: 당도 50~70% 추천 / 위치: K11 아트몰 지하 1층(B122A)",
+    "lat": 22.297278,
+    "lng": 114.173336
+  },
+  {
+    "id": 35,
+    "cat": "☕ 카페·디저트",
+    "name": "마미 팬케이크 (스타페리점)",
+    "desc": "[12/17(목)] 미슐랭 스트리트푸드 선정 홍콩 에그와플(가이단자이) 맛집\n• 유명: 오리지널, 말차 초코칩, 더블 초콜릿, 얼그레이 에그와플\n• 위치: 침사추이 스타페리 선착장 1층",
+    "lat": 22.293753,
+    "lng": 114.168671
+  },
+  {
+    "id": 36,
+    "cat": "☕ 카페·디저트",
+    "name": "윈스턴스 커피",
+    "desc": "[12/17(목)] 영화관 간판이 포토스팟인 케네디타운 힙한 커피·칵테일 바\n• 유명: 호주식 플랫화이트, 시그니처 에스프레소 마티니(밤)\n• 주소: Shop 8, The Hudson, 11 Davis St, Kennedy Town / 내 메모: 플랫화이트·바나나 브레드",
+    "lat": 22.28137,
+    "lng": 114.127092
+  },
+  {
+    "id": 37,
+    "cat": "☕ 카페·디저트",
+    "name": "% 아라비카 (케네디타운)",
+    "desc": "[12/17(목)] 빅토리아 하버 오션뷰로 유명한 케네디타운 '응커피'\n• 유명: 스패니쉬 라떼(연유 라떼), 교토 라떼, 아메리카노\n• 주소: Shop 4, 1 Davis St, Kennedy Town / 내 메모: 카페라떼·교토라떼",
+    "lat": 22.28367,
+    "lng": 114.126678
+  },
+  {
+    "id": 38,
+    "cat": "☕ 카페·디저트",
+    "name": "Silk. 본점 (케네디타운)",
+    "desc": "[12/17(목)] 실크 밀크티 본점 (여기서만 파는 한정 메뉴 있음)\n• 유명: 본점 한정 '스무스 세서미(흑임자 밀크티)', 스무스 킹\n• 주소: 49 Hau Wo St, Kennedy Town",
+    "lat": 22.282752,
+    "lng": 114.12683
+  },
+  {
+    "id": 39,
+    "cat": "☕ 카페·디저트",
+    "name": "스낵 베이비 (젤라또)",
+    "desc": "[12/17(목)] 소호 미슐랭 셰프 협업 이탈리안 젤라또 바\n• 유명: 피스타치오, 다크초코, 유자 소르베 등 진한 수제 젤라또\n• 주소: Hollywood Rd, Central",
+    "lat": 22.283841,
+    "lng": 114.152226
+  },
+  {
+    "id": 40,
+    "cat": "☕ 카페·디저트",
+    "name": "베이크하우스 (완차이 본점)",
+    "desc": "[12/19(토) 테이크아웃] 전 포시즌스 셰프의 홍콩 1등 사워도우 에그타르트\n• 유명: 바삭한 페스츄리 사워도우 에그타르트, 크루아상\n• 주소: 14 Tai Wong St E, Wan Chai",
+    "lat": 22.275873,
+    "lng": 114.171388
+  },
+  {
+    "id": 41,
+    "cat": "☕ 카페·디저트",
+    "name": "마이컵오브티 (완차이)",
+    "desc": "[12/19(토) 테이크아웃] 홍콩 밀크티 대회 우승자의 정통 밀크티 가게\n• 유명: 묵직하고 부드러운 홍콩식 아이스 밀크티, 오리지널 홍차\n• 주소: Spring Garden Ln, Wan Chai / 내 메모: 로컬 밀크티 맛집",
+    "lat": 22.276105,
+    "lng": 114.172903
+  },
+  {
+    "id": 42,
+    "cat": "☕ 카페·디저트",
+    "name": "Silk. 완차이 (리퉁 애비뉴)",
+    "desc": "[12/19(토)] 유럽풍 야외 쇼핑 거리 '리퉁 애비뉴' 안의 실크 지점\n• 유명: 스무스 킹 밀크티, 치즈폼 버블티\n• 주소: Shop G39, Lee Tung Avenue, 200 Queen's Rd E, Wan Chai",
+    "lat": 22.276083,
+    "lng": 114.172526
+  },
+  {
+    "id": 43,
+    "cat": "☕ 카페·디저트",
+    "name": "바 레오네",
+    "desc": "[12/19(토)] 아시아·월드 베스트 바 1위에 오른 센트럴 이탈리안 칵테일 바\n• 유명: 레오네 마티니(냉동 병입), 훈제 올리브, 모타델라 포카치아\n• 주소: 11-15 Bridges St, Central",
+    "lat": 22.283524,
+    "lng": 114.150949
+  },
+  {
+    "id": 44,
+    "cat": "☕ 카페·디저트",
+    "name": "커핑룸 (센트럴)",
+    "desc": "[12/19(토)] 세계 바리스타 대회 준우승자가 세운 홍콩 대표 스페셜티 카페 (~18시)\n• 유명: 코타도(진한 밀크커피), 핸드드립 싱글오리진, 브런치\n• 주소: 1/F, Hilltop Plaza, 49 Hollywood Rd, Central / 내 메모: 11:30~14:30 런치 할인",
+    "lat": 22.282664,
+    "lng": 114.153388
+  },
+  {
+    "id": 45,
+    "cat": "☕ 카페·디저트",
+    "name": "샤리샤리 (빙수)",
+    "desc": "[12/19(토)] 타이쿤 맞은편의 부드러운 일본식 눈꽃빙수(카키고리) 전문점 (~23시)\n• 유명: 진한 말차 빙수, 망고 빙수, 얼그레이 카라멜 빙수\n• 주소: 11 Old Bailey St, Central / 내 메모: 말차빙수",
+    "lat": 22.281627,
+    "lng": 114.153527
+  },
+  {
+    "id": 46,
+    "cat": "☕ 카페·디저트",
+    "name": "비아 도쿄",
+    "desc": "[12/19(토)] 코즈웨이베이 일본 직수입 말차 디저트 전문점\n• 유명: 우지 말차·호지차 소프트 아이스크림, 말차 와라비모찌 파르페\n• 주소: 106-126 Leighton Rd, Causeway Bay",
+    "lat": 22.278057,
+    "lng": 114.186449
+  },
+  {
+    "id": 47,
+    "cat": "☕ 카페·디저트",
+    "name": "슈가 마미",
+    "desc": "[12/19(토)] 홍콩식 전통 디저트(당수) & 망고·타로 디저트 가게 (~23:30)\n• 유명: 양지감로(망고 자몽 사고), 타로볼(토란볼) 빙수, 두리안 디저트\n• 주소: 38 Jardine's Bazaar, Causeway Bay / 내 메모: 망고 사고",
+    "lat": 22.279499,
+    "lng": 114.185434
+  },
+  {
+    "id": 48,
+    "cat": "☕ 카페·디저트",
+    "name": "세나도 광장 · 마가렛",
+    "desc": "[12/18(금) 마카오] 파스텔 톤 물결 바닥 광장 + 골목 원조 에그타르트\n• 볼거리: 대형 크리스마스 트리 포토존\n• 유명: 마가렛 카페 이 나타의 겉바속촉 포르투갈식 에그타르트",
+    "lat": 22.1934,
+    "lng": 113.5396
+  },
+  {
+    "id": 49,
+    "cat": "☕ 카페·디저트",
+    "name": "이순밀크컴퍼니 본점",
+    "desc": "[12/18(금) 마카오] 150년 전통 마카오 원조 우유푸딩 전문점 (현금만 가능)\n• 유명: 오리지널 더블스킨 우유푸딩(HK$37, 냉/온 선택), 생강 우유푸딩\n• 팁: 세나도 광장 바로 앞",
+    "lat": 22.1935,
+    "lng": 113.5398
+  },
+  {
+    "id": 50,
+    "cat": "☕ 카페·디저트",
+    "name": "모찌 마카오 · 로드 스토우즈",
+    "desc": "[12/18(금) 마카오] 타이파 관야거리 핵심 디저트 2곳\n• 유명: 모찌 마카오(겉바속쫀 생과일·오레오 모찌) / 로드 스토우즈(마카오 에그타르트 원조)\n• 위치: 타이파 관야거리 일대",
+    "lat": 22.1534,
+    "lng": 113.5572
+  },
+  {
+    "id": 51,
+    "cat": "☕ 카페·디저트",
+    "name": "메이슨 포켓 (Mason Pocket)",
+    "desc": "[후보] 셩완 한국인 오너의 감성 베이커리 카페 (매일 08:00~19:30)\n• 유명: 클래식·스위트콘·피스타치오 페스츄리 에그타르트, 크림 커피\n• 팁: 매장·포장 모두 서비스 차지 10% / 주소: 1 Queen St, Sheung Wan",
+    "lat": 22.286773,
+    "lng": 114.147423
+  },
+  {
+    "id": 52,
+    "cat": "☕ 카페·디저트",
+    "name": "베이크하우스 (센트럴 소호)",
+    "desc": "[12/17(목)·12/19(토) 소호] 미드레벨 에스컬레이터 옆 사워도우 에그타르트 원조 본점 (매일 21:00 마감)\n• 유명: 사워도우 에그타르트, 크루아상, 월넛 피그 사워도우\n• 팁: 오픈런 권장(대기 김) / 5 Staunton St, Central / 내 메모: 에그타르트",
+    "lat": 22.28173,
+    "lng": 114.153144
+  },
+  {
+    "id": 53,
+    "cat": "☕ 카페·디저트",
+    "name": "베이크하우스 (침사추이)",
+    "desc": "[12/17(목) 침사추이] 한코우로 하워드빌딩의 베이크하우스 침사추이점 (매일 21:00 마감)\n• 유명: 사워도우 에그타르트, 콜드브루, 페이스트리\n• 팁: 44 Hankow Rd, Tsim Sha Tsui / 내 메모: 에그타르트",
+    "lat": 22.297844,
+    "lng": 114.171136
+  },
+  {
+    "id": 54,
+    "cat": "☕ 카페·디저트",
+    "name": "하트워밍 (Heartwarming)",
+    "desc": "[후보 · 시스터 와 바로 옆 흑임자 디저트]\n• 유명: 진한 흑임자 아이스크림, 흑임자 콘·시럽\n• 팁·주소: 매일 10:00~23:00 · 시스터 와 바로 옆집 · 13-41 Electric Rd, Tin Hau",
+    "lat": 22.2832199,
+    "lng": 114.1916135
+  },
+  {
+    "id": 55,
+    "cat": "☕ 카페·디저트",
+    "name": "타이청 베이커리 (센트럴 본점)",
+    "desc": "[후보 · 센트럴 소호 에그타르트]\n• 유명: 쿠키지 스타일 에그타르트·사탕수수 주스\n• 팁·주소: 매일 09:30~19:30 (란퐁유엔 바로 앞) / 35 Lyndhurst Terrace, Central",
+    "lat": 22.282594,
+    "lng": 114.153615
+  },
+  {
+    "id": 56,
+    "cat": "☕ 카페·디저트",
+    "name": "해시태그 비 (코즈웨이베이점)",
+    "desc": "[코즈웨이베이 · ★제일 추천] 나폴레옹 카라멜 에그타르트로 줄서는 빵집\n• 유명: 카라멜 나폴레옹 에그타르트(겉바속촉), 소금버터 롤·밀크티\n• 팁·주소: 월~금 07:30~21:00 / 토·일 08:30~21:00 · 67 Lee Garden Rd, Causeway Bay",
+    "lat": 22.2783292,
+    "lng": 114.1838448
+  },
+  {
+    "id": 57,
+    "cat": "☕ 카페·디저트",
+    "name": "해시태그 비 (침사추이점)",
+    "desc": "[후보 · 침사추이] 같은 브랜드 침사추이점, 문 여는 시간 이르고 늦게까지\n• 유명: 카라멜 나폴레옹 에그타르트, 크루아상·번\n• 팁·주소: 매일 08:00~22:00 · 49C Carnarvon Rd(하오푸 거리 교차), Tsim Sha Tsui · 12/17 오후",
+    "lat": 22.2994901,
+    "lng": 114.1735972
+  },
+  {
+    "id": 58,
+    "cat": "☕ 카페·디저트",
+    "name": "제니 베이커리 (침사추이 본점)",
+    "desc": "[침사추이 · ★제일 추천] 홍콩 버터쿠키 원조, 미라도르 빌딩 1층\n• 유명: 4믹스 버터쿠키(꽃모양) 소·중·대 tin, 파인애플롤\n• 팁·주소: 매일 10:00~19:00 · 현금 결제 권장·오전이 물량 많음 · 62 Nathan Rd, Mirador Mansion 1F 42호",
+    "lat": 22.2972567,
+    "lng": 114.1726391
+  },
+  {
+    "id": 59,
+    "cat": "☕ 카페·디저트",
+    "name": "제니 베이커리 (셩완점)",
+    "desc": "[후보 · 셩완] 제니 베이커리 홍콩섬 지점, 대기 짧은 편\n• 유명: 버터쿠키 4믹스, 파인애플 케이크\n• 팁·주소: 매일 10:00~19:00 · Wing Wo St, Sheung Wan · 12/19 소호 동선 도보 8분",
+    "lat": 22.285103,
+    "lng": 114.1537285
+  },
+  {
+    "id": 60,
+    "cat": "☕ 카페·디저트",
+    "name": "란퐁유엔 (침사추이점)",
+    "desc": "[후보 · 침사추이] 1952년부터 이어진 차찬텡 침사추이점(청킹맨션)\n• 유명: 실크스타킹 밀크티, 시야토스트, 돼지고기 볶음면\n• 팁·주소: 매일 10:30~18:00 · 44 Nathan Rd(청킹맨션), Tsim Sha Tsui · 현금 위주",
+    "lat": 22.2964867,
+    "lng": 114.172468
+  },
+  {
+    "id": 61,
+    "cat": "☕ 카페·디저트",
+    "name": "차지 (K11 아트몰점)",
+    "desc": "[침사추이 · ★제일 추천] 자스민 밀크티 대표 브랜드 K11점\n• 유명: 백아절현(자스민 그린 밀크티), 계화오룡·치즈폼\n• 팁·주소: 매일 10:00~22:00 · K11 아트몰 G29, 18 Hanoi Rd, Tsim Sha Tsui",
+    "lat": 22.297559,
+    "lng": 114.17328
+  },
+  {
+    "id": 62,
+    "cat": "☕ 카페·디저트",
+    "name": "차지 (코즈웨이베이 패션워크점)",
+    "desc": "[후보 · 코즈웨이베이] 차지 홍콩섬 지점, 패션워크 안\n• 유명: 백아절현, 과일티·라떼 시리즈\n• 팁·주소: 매일 09:00~23:00 · Fashion Walk, Causeway Bay",
+    "lat": 22.2805665,
+    "lng": 114.1853137
+  },
+  {
+    "id": 63,
+    "cat": "☕ 카페·디저트",
+    "name": "헤이티 (K11 아트몰점)",
+    "desc": "[침사추이 · ★제일 추천] 포도 치즈폼으로 유명한 티 브랜드\n• 유명: 다육포도 치즈폼, 망고 사고, 오레오 밀크티\n• 팁·주소: 일~목 10:00~22:00 / 금·토 10:00~22:30 · K11 아트몰 G32-33 지상, 18 Hanoi Rd",
+    "lat": 22.2974299,
+    "lng": 114.1737537
+  },
+  {
+    "id": 64,
+    "cat": "☕ 카페·디저트",
+    "name": "헤이티 (타임스퀘어점)",
+    "desc": "[후보 · 코즈웨이베이] 헤이티 타임스퀘어 B2 매장\n• 유명: 다육포도, 망고 사고\n• 팁·주소: 매일 10:00~22:00 · Times Square B2 B216호, Causeway Bay",
+    "lat": 22.278151,
+    "lng": 114.1821136
+  },
+  {
+    "id": 65,
+    "cat": "☕ 카페·디저트",
+    "name": "세이기 카페 (대삼바점)",
+    "desc": "[후보 · 마카오 반도] 세이기 매초지 외매점, 성 바울 근처\n• 유명: 두툼한 계란·돼지고기 바게트(쭈빠빠오), 숯불 항아리 밀크티 (포장 전문)\n• 팁·주소: 매일 10:00~19:00(공식 안내 화요일 휴무) · 乾草圍15號D, 賣草地街 · 성 바울 도보 3분",
+    "lat": 22.1951019,
+    "lng": 113.5405429
+  },
+  {
+    "id": 66,
+    "cat": "☕ 카페·디저트",
+    "name": "세이기 카페 (타이파 관야거리점)",
+    "desc": "[후보 · 마카오 타이파] 관야거리 입구 외매점, 세이기 중 줄 가장 김\n• 유명: 쭈빠빠오(돼지고기+계란), 숯불 밀크티\n• 팁·주소: 매일 10:30~18:30 · 消防局前地1號(관야거리 택시 정류장 옆) · 12/18 오후",
+    "lat": 22.1547218,
+    "lng": 113.5562986
+  },
+  {
+    "id": 67,
+    "cat": "☕ 카페·디저트",
+    "name": "로드 스토우즈 (베네시안점)",
+    "desc": "[후보 · 코타이] 베네시안 대운하 쇼핑몰 안 로드 스토우즈\n• 유명: 포르투갈식 에그타르트(1개 MOP 12 안팎), 커피\n• 팁·주소: 매일 10:00~22:30 · 그랜드 캐널 쇼핑몰 870호 · 18:30 북방관 전후 동선",
+    "lat": 22.1483918,
+    "lng": 113.5619975
+  },
+  {
+    "id": 68,
+    "cat": "☕ 카페·디저트",
+    "name": "밤부 베이커리 (본점)",
+    "desc": "[후보 · 마카오 반도] 성 바울 근처 줄서는 카라멜酥皮 에그타르트\n• 유명: 카라멜酥皮 에그타르트(MOP 12), 레몬 리본 크루아상·피스타치오 크루아상\n• 팁·주소: 매일 10:00~21:00 · 果欄街25號 德富大廈 지하B · 성 바울 도보 5분(테이크아웃 전용, 카드 가능)",
+    "lat": 22.1975249,
+    "lng": 113.5389365
+  },
+  {
+    "id": 69,
+    "cat": "☕ 카페·디저트",
+    "name": "차지 · 베네시안점 (CHAGEE ★추천)",
+    "desc": "[12/18(금) 마카오 코타이] 북방관 저녁 전후 들르기 좋은 프리미엄 티 체인 (10:00~22:00)\n• 유명: 백야절현(伯牙絕弦, 자스민 밀크티), 계화롱징(계화우롱)\n• 주소: 베네시안 마카오 3층 대운하 2112a호 (로드 스토우즈 맞은편)",
+    "lat": 22.147443,
+    "lng": 113.562354
+  },
+  {
+    "id": 70,
+    "cat": "☕ 카페·디저트",
+    "name": "헤이티 · 베네시안점 (HEYTEA)",
+    "desc": "[12/18(금) 마카오 코타이] 치즈폼 과일티·밀크티 인기 매장 (10:00~22:00)\n• 유명: 치즈폼 포도티(多肉葡萄), 치즈폼 망고(芝芝芒芒), 흑당 보바 밀크티\n• 주소: 베네시안 마카오 3층 대운하 옆",
+    "lat": 22.1491464,
+    "lng": 113.5599906
+  },
+  {
+    "id": 71,
+    "cat": "☕ 카페·디저트",
+    "name": "비전 베이커리 (Vission Bakery ★추천)",
+    "desc": "[12/19(토) 소호] 카우키 바로 근처, 줄 서서 먹는 페이스트리·대니시 맛집 (평일 07:30~21:00 · 주말 09:00~21:00)\n• 유명: 피스타치오 커스터드, 마차 모찌 대니시, 시나몬 롤\n• 주소: LGF, 7 Staunton St, Central",
+    "lat": 22.2818843,
+    "lng": 114.1531348
+  },
+  {
+    "id": 72,
+    "cat": "☕ 카페·디저트",
+    "name": "밀크샤 · 침사추이점 (Milksha ★추천)",
+    "desc": "[12/17(목) 침사추이] 해시태그 비 근처, 생우유 기반 대만 밀크티 맛집 (매일 12:00~22:00)\n• 유명: 타로 밀크티(大甲芋頭鮮奶), 얼그레이 펄 티라떼\n• 주소: G/F, 18 Carnarvon Rd, Tsim Sha Tsui",
+    "lat": 22.2990739,
+    "lng": 114.1733102
+  },
+  {
+    "id": 73,
+    "cat": "☕ 카페·디저트",
+    "name": "냅티 · 몽콕점 (NAP TEA)",
+    "desc": "[12/19(토) 몽콕] 레이디스 마켓 바로 옆, 짭짤한 크림폼 밀크티 인기 매장 (매일 11:05~22:00)\n• 유명: 크림폼 우롱 밀크티(棉被厚奶蓋), 펄 우롱 오레\n• 주소: Shop 6, G/F, 50 Soy St, Mong Kok",
+    "lat": 22.3166811,
+    "lng": 114.171385
+  },
+  {
+    "id": 74,
+    "cat": "☕ 카페·디저트",
+    "name": "소프트 썬더 베이커리 · 완차이점 (Soft Thunder ★추천)",
+    "desc": "[12/19(토) 완차이] 바삭한 페이스트리 에그타르트가 인기인 감성 베이커리 (평일 07:30~19:30 · 주말 08:00~19:30)\n• 유명: 오리지널 에그타르트(HK$14), 흑임자 에그타르트, 커피 모찌 타르트\n• 주소: Shop B, G/F, 31 Queen's Rd E, Wan Chai",
+    "lat": 22.276809,
+    "lng": 114.1686271
+  },
+  {
+    "id": 75,
+    "cat": "☕ 카페·디저트",
+    "name": "소프트 썬더 베이커리 · 케네디타운점 (Soft Thunder)",
+    "desc": "[12/17(목) 케네디타운] 노을 보러 가기 전 들르기 좋은 베이커리 본점 (매일 09:00~20:00)\n• 유명: 에그타르트, 피스타치오 크루아상, 팔미에 쿠키\n• 주소: Shop A, G/F, 29-31 North St, Kennedy Town",
+    "lat": 22.2825186,
+    "lng": 114.129281
+  },
+  {
+    "id": 76,
+    "cat": "☕ 카페·디저트",
+    "name": "사워도우 · 완차이점 (Sour Dough)",
+    "desc": "[12/19(토) 완차이] 완차이 점심 동선 옆 사워도우·페이스트리 전문점 (매일 08:30~19:30)\n• 유명: 사워도우 에그타르트, 크루아상, 밀푀유\n• 주소: Shop 2-3, G/F, 80 Queen's Rd E, Wan Chai",
+    "lat": 22.2766052,
+    "lng": 114.1696434
+  },
+  {
+    "id": 77,
+    "cat": "☕ 카페·디저트",
+    "name": "메시나 (Gelato Messina ★추천)",
+    "desc": "[12/19(토) 소호 필수] 포팅거 스트리트 호주 젤라또 맛집 (월~목 12:00~22:00 · 금~일 ~23:00, ★4.5)\n• 유명: 피스타치오 젤라또, 테이스팅 스푼 시식 가능\n• 주소: 37 Pottinger St, Central",
+    "lat": 22.2821342,
+    "lng": 114.1547084
+  },
+  {
+    "id": 78,
+    "cat": "☕ 카페·디저트",
+    "name": "춘워 페이스트리 · 센트럴점 (Cheun Wo Pastry)",
+    "desc": "[12/19(토) 센트럴 후보] 생망고 모찌 테이크아웃 전문점 (매일 08:00~22:14)\n• 유명: 생망고 모찌, 망고 포멜로 모찌 (지나가는 길에 가볍게 1알)\n• 주소: 154 Des Voeux Rd Central, Central",
+    "lat": 22.2855437,
+    "lng": 114.1542662
+  },
+  {
+    "id": 79,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "호텔 알렉산드라 (숙소)",
+    "desc": "[숙소 · 3박 확정] 포트리스힐 역 도보 2분 4성급 호텔 (체크아웃 12시·무료 짐보관)\n• 팁: 24시간 프런트, 공항 이동 시 A11 버스 정류장 도보권\n• 주소: 32 City Garden Rd, North Point / 내 메모: 우리 숙소",
+    "lat": 22.289561,
+    "lng": 114.192703
+  },
+  {
+    "id": 80,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "야우마테이 과일시장",
+    "desc": "[12/17(목) 11:00] 100년 전통의 홍콩 최대 도·소매 과일 거리\n• 유명: 망고·체리·석가 등 열대과일 (현금 소액 준비, 오전 활기참)\n• 주소: 202 Reclamation St, Yau Ma Tei",
+    "lat": 22.312258,
+    "lng": 114.168552
+  },
+  {
+    "id": 81,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "하버시티 (침사추이)",
+    "desc": "[12/17(목) 오후] 홍콩 최대 복합 쇼핑몰 & 바닷가 크리스마스 대형 포토존\n• 볼거리: 오션터미널 입구 대형 크리스마스 트리·장식, 명품·편집샵\n• 주소: Harbour City, Canton Rd, Tsim Sha Tsui",
+    "lat": 22.295338,
+    "lng": 114.16883
+  },
+  {
+    "id": 82,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "슬로우드 (소품샵)",
+    "desc": "[12/17(목)] 케네디타운 감성 친환경 라이프스타일 편집샵 (11:00~20:00)\n• 유명: 제로웨이스트 굿즈, 아기자기한 문구·소품·비누\n• 주소: 11 Davis St, Kennedy Town",
+    "lat": 22.281641,
+    "lng": 114.127112
+  },
+  {
+    "id": 83,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "딩딩로우홍콩판관 (소품샵)",
+    "desc": "[12/17(목)] 홍콩 트램·네온사인 등 레트로 로컬 굿즈 전문 소품샵 (11:00~20:00)\n• 유명: 홍콩 감성 마그넷, 엽서, 에코백, 미니 피규어\n• 주소: 99 Catchick St, Kennedy Town",
+    "lat": 22.283185,
+    "lng": 114.126814
+  },
+  {
+    "id": 84,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "이온 스타일 콘힐",
+    "desc": "[12/19(토) 오전] 현지인이 이용하는 일본계 대형 마트 (선물 장보기 1순위, 08:30~22:30)\n• 유명: 립톤 밀크티, 비타 레몬티, 제니쿠키 대체 과자, 일본 간식\n• 주소: Kornhill Plaza South, 2 Kornhill Rd, Quarry Bay",
+    "lat": 22.28426,
+    "lng": 114.216016
+  },
+  {
+    "id": 85,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "PMQ (소품샵)",
+    "desc": "[12/19(토)] 옛 경찰 기숙사를 개조한 센트럴 디자인·공예 복합몰 (~20시)\n• 유명: 홍콩 로컬 디자이너 샵, 가죽·향수·아트 소품 구경\n• 주소: 35 Aberdeen St, Central",
+    "lat": 22.283328,
+    "lng": 114.151567
+  },
+  {
+    "id": 86,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "G.O.D. (소품샵)",
+    "desc": "[12/19(토)] 홍콩 전통 문화를 위트 있게 풀어낸 대표 디자인 굿즈샵 (~20시)\n• 유명: 홍콩 옛 신문·타일 패턴 파우치, 티셔츠, 엽서·기념품\n• 주소: 48 Hollywood Rd, Central",
+    "lat": 22.282437,
+    "lng": 114.153039
+  },
+  {
+    "id": 87,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "돈돈돈키 (코즈웨이베이)",
+    "desc": "[12/19(토) 밤] 24시간 운영하는 일본 돈키호테 홍콩 지점\n• 유명: 일본 과자·화장품·캐릭터 굿즈 (밤늦게 쇼핑 가능)\n• 주소: 22-36 Paterson St 1-4/F, Causeway Bay",
+    "lat": 22.281054,
+    "lng": 114.185633
+  },
+  {
+    "id": 88,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "웰컴마트 (포트리스힐)",
+    "desc": "[숙소 인근] 호텔 알렉산드라 도보 4분 거리 홍콩 대표 슈퍼마켓 (08:00~23:00)\n• 유명: 생수·음료, 달리 치약, 흑진주팩, 로컬 과자 장보기\n• 주소: 238 King's Rd, North Point / 내 메모: 숙소 근처 마트",
+    "lat": 22.288052,
+    "lng": 114.193825
+  },
+  {
+    "id": 89,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "칭즈 핸드크림",
+    "desc": "[12/18(금) 마카오] 100년 전통 상하이 감성 레트로 스킨케어 기념품샵\n• 유명: 목련·백란·재스민 등 꽃향 핸드크림 (선물용 인기)\n• 위치: 성 바울 성당 앞 거리 일대",
+    "lat": 22.1946,
+    "lng": 113.5413
+  },
+  {
+    "id": 90,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "SNAPIO (홍콩 네컷 · K11 아트몰 B2)",
+    "desc": "[12/17(목)] 홍콩 로컬 1위 네컷사진 포토부스 (10:00~22:00, HK$60~70)\n• 유명: 홍콩 에그와플·슈마이·해산물 등 홍콩 한정 프레임 & 영화풍 필터\n• 위치: K11 아트몰 지하 2층 (Silk. 한 층 아래)",
+    "lat": 22.2975,
+    "lng": 114.173889
+  },
+  {
+    "id": 91,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "셀렉트 18 (Select 18)",
+    "desc": "[후보 · 셩완] 홍콩 감성 빈티지 소품·골동품 편집숍 (PMQ 인근)\n• 유명: 레트로 카메라, 빈티지 엽서·포스터, 희소성 있는 로컬 레어템\n• 팁·주소: 매일 12:00~19:00 · 14 Tung St, Sheung Wan",
+    "lat": 22.2851753,
+    "lng": 114.1494925
+  },
+  {
+    "id": 92,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "엘리건트 탱 다이너스티 (Elegant Tang Dynasty)",
+    "desc": "[후보 · 침사추이] 가성비 홍콩 기념품·소품 쇼핑 숍\n• 유명: 젖소컵(정품 여부는 확인 필요), 마그넷, 홍콩 로컬 기념품\n• 팁·주소: 매일 08:30~23:00 · Alpha House E1, 27-33 Nathan Rd",
+    "lat": 22.2963853,
+    "lng": 114.1719298
+  },
+  {
+    "id": 93,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "스니커즈 스트리트 (Sneakers Street)",
+    "desc": "[후보 · 몽콕 야시장 바로 옆 블록]\n• 유명: 나이키·아디다스·뉴발란스 등 운동화 멀티샵 거리 (Fa Yuen St)\n• 팁·주소: 매일 11:00~23:00 · 레이디스 마켓 도보 2분",
+    "lat": 22.3187166,
+    "lng": 114.1710884
+  },
+  {
+    "id": 94,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "랑함 플레이스 (Langham Place)",
+    "desc": "[후보 · 몽콕역 직결 대형 쇼핑몰]\n• 유명: 15층 대형 에스컬레이터 뷰·팝마트·뷰티·시원한 실내 휴식·화장실\n• 팁·주소: 매일 10:30~22:30 · 몽콕역 C3출구 지하 직결",
+    "lat": 22.3182116,
+    "lng": 114.1686743
+  },
+  {
+    "id": 95,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "Relax City (센트럴 발 마사지)",
+    "desc": "[12/19(토) 15:10 · 센트럴 발 마사지] 웰링턴 스트리트 소호 동선 바로 옆 8층 샵 (월~토 10:00~23:30 · 일 ~00:30, ★4.8/722)\n• 유명: 발 30분 HK$168 · 50분 HK$238 · 60분 HK$280 / 바디 60분 HK$398 (족욕·따뜻한 차·어깨찜질 포함)\n• 팁·주소: Jade Centre 8층, 98-102 Wellington St (미드레벨 에스컬레이터 근처) · 마치고 센트럴→몽콕 MTR 17분",
+    "lat": 22.2829318,
+    "lng": 114.1544274
+  },
+  {
+    "id": 96,
+    "cat": "🛍️ 숙소·쇼핑",
+    "name": "Foot Spa Moment (숙소 도보 3분 발 마사지)",
+    "desc": "[12/17(목) 밤 옵션 · 숙소 도보 3분] 피크트램 내려와 귀가 전 발 풀기 좋은 샵 (매일 10:00~03:00, ★4.7/328)\n• 유명: 머리·어깨 45분 HK$248 · 타이 45분 HK$338 · 아로마오일+한증 90분 HK$358\n• 팁·주소: Rialto Mansion 지하, 177-191 King's Rd (포트리스힐역) · 호텔 알렉산드라에서 200m·도보 3분, 강매 없음",
+    "lat": 22.289112,
+    "lng": 114.1940383
+  },
+  {
+    "id": 97,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "초이홍 아파트",
+    "desc": "[12/17(목) 08:20] 무지개색 외벽과 농구장이 어우러진 홍콩 대표 포토스팟\n• 포인트: 주차장 옥상 농구장 (오전 일찍 가야 한산)\n• 주소: Choi Hung Estate, Kowloon",
+    "lat": 22.336083,
+    "lng": 114.205614
+  },
+  {
+    "id": 98,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "케네디타운 농구장",
+    "desc": "[12/17(목) 노을] 철망 너머로 바다·트램이 함께 담기는 SNS 노을 명소\n• 포인트: 농구장 스탠드 2층 철조망 뷰 (일몰 시간 추천)\n• 주소: Forbes St, Kennedy Town",
+    "lat": 22.281251,
+    "lng": 114.128034
+  },
+  {
+    "id": 99,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "센트럴 스태츄 스퀘어",
+    "desc": "[12/17(목) 저녁] 홍콩 윈터페스트 메인 22m 크리스마스 트리 & 야간 라이트쇼\n• 볼거리: 크리스마스 마켓(목 20시 마감), 19시 30분~ 매 30분 3D 라이트쇼\n• 주소: Des Voeux Rd Central, Central",
+    "lat": 22.28108,
+    "lng": 114.159813
+  },
+  {
+    "id": 100,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "피크트램 승강장",
+    "desc": "[12/17(목) 21:00 예매 완료] 빅토리아 피크 정상으로 오르는 경사 열차\n• 포인트: 스카이테라스 428 홍콩섬 백만불 야경 감상 (오른쪽 좌석 추천)\n• 주소: 33 Garden Rd, Central",
+    "lat": 22.277683,
+    "lng": 114.159191
+  },
+  {
+    "id": 101,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "익청빌딩",
+    "desc": "[12/19(토) 오전] 영화 '트랜스포머' 촬영지인 ㄷ자형 초고밀도 주상복합\n• 포인트: 안뜰 중앙에서 하늘을 향해 올려다보는 구도\n• 주소: 1046 King's Rd, Quarry Bay",
+    "lat": 22.284091,
+    "lng": 114.21232
+  },
+  {
+    "id": 102,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "서구룡 예술공원",
+    "desc": "[12/19(토) 17:00] 잔디밭에 돗자리 깔고 빅토리아 하버를 바라보는 피크닉·노을 명소\n• 포인트: 노을~야경 타임, 엠플러스(M+) 뮤지엄 앞 산책로\n• 주소: West Kowloon Cultural District, Kowloon",
+    "lat": 22.299101,
+    "lng": 114.15516
+  },
+  {
+    "id": 103,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "호프웰 센터 (전망 엘리베이터)",
+    "desc": "[12/19(토) 19:30] 무료로 타는 17층~56층 통창 야경 엘리베이터\n• 포인트: 완차이 도심과 하버 야경을 한눈에 내려다보는 숨은 명소\n• 주소: 183 Queen's Rd E, Wan Chai / 내 메모: 통유리 엘리베이터 야경",
+    "lat": 22.274639,
+    "lng": 114.171725
+  },
+  {
+    "id": 104,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "리가든스 (코즈웨이베이)",
+    "desc": "[12/19(토) 저녁] 코즈웨이베이 명품 쇼핑몰 외벽 3D 요정 크리스마스 라이트쇼\n• 포인트: 하이산 플레이스·리가든스 일대 화려한 연말 거리 장식\n• 주소: 33 Hysan Ave, Causeway Bay",
+    "lat": 22.278439,
+    "lng": 114.184714
+  },
+  {
+    "id": 105,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "마카오 외항 페리 터미널",
+    "desc": "[12/18(금) 10:00 도착] 홍콩 셩완에서 출발한 터보젯 페리 도착지\n• 팁: 출구 밖 지하도 건너 '호텔 리스보아/라크' 무료 셔틀 탑승 가능\n• 위치: 마카오 반도 외항 터미널, 도착홀 나와 무료 셔틀 승강장 앞",
+    "lat": 22.1966,
+    "lng": 113.559
+  },
+  {
+    "id": 106,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "성 바울 성당",
+    "desc": "[12/18(금) 마카오] 17세기 화재 후 정면 벽만 남은 마카오 랜드마크(유네스코 유산)\n• 포인트: 계단 아래·우측 연애골목(Travessa da Paixão) 포토존\n• 위치: Ruins of St. Paul's, Rua de São Paulo, 마카오 반도",
+    "lat": 22.1977,
+    "lng": 113.5408
+  },
+  {
+    "id": 107,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "탑섹 광장",
+    "desc": "[12/18(금) 12:55 마카오] 마카오 크리스마스 트리·마켓이 열리는 유럽풍 광장\n• 팁: 여기서 25번·25B번 버스 타고 타이파 빌리지로 바로 이동\n• 위치: Tap Seac Square, 마카오 반도 (성 라자로 구역 도보권)",
+    "lat": 22.1972,
+    "lng": 113.5472
+  },
+  {
+    "id": 108,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "갤럭시 마카오",
+    "desc": "[12/18(금) 15:30 마카오] 코타이 럭셔리 리조트 (디올 트리 & 실내 분수쇼)\n• 볼거리: 로비 중앙 대형 디올 크리스마스 트리, 15:30 포춘 다이아몬드 쇼\n• 위치: 코타이 스트립 북쪽 끝, 갤럭시 마카오 로비",
+    "lat": 22.149,
+    "lng": 113.5528
+  },
+  {
+    "id": 109,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "시티 오브 드림즈 (워터쇼)",
+    "desc": "[12/18(금) 16:30 예매 완료] 세계 최대 수상 아크로바틱 공연 '하우스 오브 댄싱 워터'\n• 팁: 공연 30분 전 입장 권장, 앞줄은 물 튈 수 있음\n• 위치: 코타이 스트립, 시티 오브 드림즈 (모르페이스 인근)",
+    "lat": 22.1492,
+    "lng": 113.5667
+  },
+  {
+    "id": 110,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "파리지앵",
+    "desc": "[12/18(금) 마카오] 실제 에펠탑 절반 크기 타워와 연말 대형 트리 명소\n• 볼거리: 로비 17m 뒤집힌 크리스마스 트리, 야간 에펠탑 조명쇼\n• 위치: 코타이 스트립, 파리지앵 마카오 (에펠탑 광장)",
+    "lat": 22.1445,
+    "lng": 113.5628
+  },
+  {
+    "id": 111,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "런더너",
+    "desc": "[12/18(금) 20:30 마카오] 런던 빅벤·버킹엄 궁전을 재현한 코타이 포토스팟\n• 볼거리: 20:30 로비 근위병 교대식, 빨간 2층 버스·공중전화부스\n• 위치: 코타이 스트립, 더 런더너 마카오 (빅벤 앞)",
+    "lat": 22.1446,
+    "lng": 113.5647
+  },
+  {
+    "id": 112,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "윈 팰리스",
+    "desc": "[12/18(금) 21:00 마카오] 화려한 호수 분수쇼와 무료 공중 케이블카(스카이캡)\n• 볼거리: 21:00 음악 분수쇼, 무료 스카이캡 타고 야경 감상\n• 위치: 코타이 남단, 윈 팰리스 (스카이캡 탑승장)",
+    "lat": 22.1483,
+    "lng": 113.5715
+  },
+  {
+    "id": 113,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "타이파 페리 터미널",
+    "desc": "[12/18(금) 23:00 귀환] 홍콩 셩완행 코타이 워터젯 탑승지\n• 팁: 22:20경 도착해 출국 수속 권장 (LRT 이용 시 터미널 바로 연결)\n• 위치: 타이파 페리 터미널(파콘), LRT 타이파 선착장과 연결",
+    "lat": 22.1628,
+    "lng": 113.5778
+  },
+  {
+    "id": 114,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "Photo Juice (복고 스티커사진 · Laforet 1층)",
+    "desc": "[12/19(토)] Y2K 일본 스티커사진(프리쿠라) 감성의 홍콩 복고 포토부스 (11:00~00:00)\n• 특징: 글리터·스티커·낙서 툴로 꾸미는 레트로 부스\n• 주소: 24-26 E Point Rd, Causeway Bay (Laforet 1층 150호)",
+    "lat": 22.281081,
+    "lng": 114.184724
+  },
+  {
+    "id": 115,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "미드레벨 에스컬레이터",
+    "desc": "[12/17(목)·12/19(토) 소호] 센트럴~미드레벨을 잇는 세계 최장 야외 에스컬레이터 (06:00~24:00)\n• 볼거리: 소호 카페·벽화 골목을 걸으며 이동, 에스컬레이터 위에서 내려다보는 거리 풍경\n• 팁: 06:00~10:00 하행, 10:20~24:00 상행 운행 / Jubilee St, Central",
+    "lat": 22.283846,
+    "lng": 114.154969
+  },
+  {
+    "id": 116,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "페닌슐라 호텔 (침사추이)",
+    "desc": "[12/17(목)·12/19(토) 침사추이] 연말 명품관 외벽 대형 크리스마스 조명 명소\n• 볼거리: 호텔 외관 샤넬·티파니 등 화려한 야간 조명 포토존 (하버시티 도보 5분)\n• 팁: 야간 조명은 18시 이후 점등 / 주소: Salisbury Rd, Tsim Sha Tsui",
+    "lat": 22.295102,
+    "lng": 114.171854
+  },
+  {
+    "id": 117,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "홍콩 예술관 · 스페이스 뮤지엄",
+    "desc": "[12/17(목)·12/19(토) 침사추이] 하버 앞 광장과 반짝이는 연말 야경 산책 코스\n• 볼거리: 스페이스 뮤지엄 돔 외관·예술관 앞 해변 산책로 크리스마스 분위기 (페닌슐라 바로 맞은편)\n• 팁: 예술관 목요일 휴관, 산책로·외관 구경은 상시 가능 / 주소: 10 Salisbury Rd, Tsim Sha Tsui",
+    "lat": 22.29394,
+    "lng": 114.17201
+  },
+  {
+    "id": 118,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "침사추이 시계탑 (Clock Tower)",
+    "desc": "[12/17(목)·12/19(토) 침사추이] 붉은 벽돌 시계탑과 연말 대형 트리·조명 스팟\n• 볼거리: 구 구룡역 시계탑 앞 광장 야경·스타페리 선착장 바로 옆 포토존\n• 팁: 24시간 개방, 하버시티·페닌슐라에서 도보 3~5분 / 주소: 10 Salisbury Rd, Tsim Sha Tsui",
+    "lat": 22.293562,
+    "lng": 114.169553
+  },
+  {
+    "id": 119,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "빅토리아 공원 (Victoria Park)",
+    "desc": "[후보 · 틴하우~코즈웨이베이 연결 도심 공원]\n• 유명: 빌딩숲 사이 여유로운 산책길과 휴식 공간\n• 팁·주소: 시스터 와에서 공원 가로질러 코즈웨이베이역까지 도보 14분(1.0km)",
+    "lat": 22.2823565,
+    "lng": 114.1886969
+  },
+  {
+    "id": 120,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "리퉁 애비뉴 (Lee Tung Avenue)",
+    "desc": "[실외 · 크리스마스 야경 스팟 · 완차이]\n• 볼거리: 유럽풍 야외 보행자 거리의 대형 크리스마스 트리·공중 조명 장식\n• 팁·위치: 보통 오후 5~7시경 점등(인공눈 이벤트 진행 시 확인) / Lee Tung St, Wan Chai",
+    "lat": 22.2751839,
+    "lng": 114.1722327
+  },
+  {
+    "id": 121,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "모디 레인 (Mody Lane)",
+    "desc": "[실외 · 크리스마스 야경 스팟 · 침사추이 이스트]\n• 볼거리: 야외 보행자 거리를 수놓은 화려한 크리스마스 터널·오너먼트 조명 (18:00~23:00 점등)\n• 팁·위치: 비·날씨 영향 받음, 하버프론트 산책 코스와 연계 / Mody Ln, Tsim Sha Tsui East",
+    "lat": 22.298023,
+    "lng": 114.1782363
+  },
+  {
+    "id": 122,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "페스티벌 워크 (Festival Walk)",
+    "desc": "[실내 · 크리스마스 스팟 · 구룡통 대형 쇼핑몰]\n• 볼거리: 홍콩 최대급 실내 초대형 크리스마스 트리와 시즌 포토존\n• 팁·위치: 날씨 무관·에어컨 쾌적, 매일 07:00~24:00 (MTR 구룡통역 직결) / 80 Tat Chee Ave, Kowloon Tong",
+    "lat": 22.3376286,
+    "lng": 114.1737038
+  },
+  {
+    "id": 123,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "퍼시픽 플레이스 (Pacific Place)",
+    "desc": "[실내 · 크리스마스 스팟 · 애드미럴티 쇼핑몰]\n• 볼거리: 실내 아트리움 홀에 꾸며지는 동화 콘셉트 대형 크리스마스 트리·마을 장식\n• 팁·위치: 날씨 무관, 매일 10:00~22:00 (MTR 애드미럴티역 직결) / 88 Queensway, Admiralty",
+    "lat": 22.2772459,
+    "lng": 114.1649087
+  },
+  {
+    "id": 124,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "랜드마크 (LANDMARK)",
+    "desc": "[실내 · 크리스마스 스팟 · 센트럴 럭셔리 쇼핑몰]\n• 볼거리: 매년 화제가 되는 실내 중앙 아트리움 초대형 크리스마스 조형물\n• 팁·위치: 날씨 무관, 스태츄 스퀘어 도보 3분 (센트럴 코스와 연계) / 15 Queen's Road Central, Central",
+    "lat": 22.2811864,
+    "lng": 114.1578201
+  },
+  {
+    "id": 125,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "포팅거 스트리트 (돌계단 거리)",
+    "desc": "[후보 · 센트럴 소호] 비탈진 돌계단 골목, 홍콩 영화 단골 포토스팟\n• 유명: 웰링턴~할리우드로드를 잇는 돌계단, 형형색색 가게 간판·가로등 야경\n• 팁·주소: 24시간 개방 · 낮엔 인파 많아 이른 아침이 한산 · Pottinger St, Central (미드레벨 에스컬레이터 도보 3분)",
+    "lat": 22.2836173,
+    "lng": 114.1564438
+  },
+  {
+    "id": 126,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "그라함 스트리트 벽화",
+    "desc": "[후보 · 센트럴 소호] 옛 센트럴 풍경을 그린 대형 벽화 포토존\n• 유명: 그라함 스트리트 시장 골목 벽화, 계단 난간과 겹치는 사진\n• 팁·주소: 24시간 개방(야외 벽화) · 46-54 Graham St, Central · 타이퀸 도보 3분",
+    "lat": 22.2825005,
+    "lng": 114.1530396
+  },
+  {
+    "id": 127,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "타이퀸 (Tai Kwun)",
+    "desc": "[후보 · 센트럴] 옛 경찰서·감옥을 개조한 문화복합공간 (무료 입장)\n• 유명: 붉은 벽돌 중정, 나선형 계단, 밤 조명\n• 팁·주소: 부지 08:00~23:00 (전시관 보통 11:00~19:00) · 10 Hollywood Rd, Central",
+    "lat": 22.2811686,
+    "lng": 114.154023
+  },
+  {
+    "id": 128,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "만모사원 (Man Mo Temple)",
+    "desc": "[후보 · 셩완] 1847년 창건 문·무신 사원, 천장을 덮는 소용돌이 향 연기\n• 유명: 나선형 탑향과 붉은 기둥, 사원 앞 골동품 거리(캣 스트리트)\n• 팁·주소: 매일 08:00~18:00 · 무료 · 124-130 Hollywood Rd, Sheung Wan (PMQ·셀렉트 18 도보 5분)",
+    "lat": 22.2839729,
+    "lng": 114.1501999
+  },
+  {
+    "id": 129,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "연애골목 (Travessa da Paixão)",
+    "desc": "[후보 · 마카오 반도] 성 바울 성당 바로 옆 파스텔 골목 포토존\n• 유명: 연분홍·파스텔 외벽과 성 바울 계단을 함께 담는 각도\n• 팁·주소: 24시간 개방 · Tv. da Paixão, 성 바울 성당 우측 · 12/18 오전 동선",
+    "lat": 22.1973677,
+    "lng": 113.5406853
+  },
+  {
+    "id": 130,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "용환포운 (타이파 하우스)",
+    "desc": "[후보 · 마카오 타이파] 1921년 포르투갈식 저택 5채, 민트색 외벽 포토존\n• 유명: 민트빛 저택과 호수 배경, 주말엔 웨딩 촬영\n• 팁·주소: 화~일 10:00~19:00 (월 휴관) · 관야거리 도보 5분 · Estrada de Cacilhas, Taipa",
+    "lat": 22.1537522,
+    "lng": 113.5594327
+  },
+  {
+    "id": 131,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "몽테 요새 (Monte Fort)",
+    "desc": "[후보 · 마카오 반도] 성 바울 성당 뒤 언덕의 17세기 요새, 구시가지 전망\n• 유명: 대포 너머 그랜드 리스보아·구시가지 파노라마\n• 팁·주소: 매일 07:00~19:00 · 무료 · 성 바울 성당에서 계단 도보 6분",
+    "lat": 22.1967885,
+    "lng": 113.5423017
+  },
+  {
+    "id": 132,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "몽콕 레이디스 마켓 (Ladies' Market)",
+    "desc": "[12/19(토) 16:30] 몽콕 대표 야시장 거리\n• 유명: 마그넷·에코백·레트로 잡화 (흥정 30~50% 필수)\n• 팁·주소: 매일 12:00~23:00 (토요일은 16:00부터 차 없는 거리·일요일은 12:00부터) · 몽콕역 E2출구",
+    "lat": 22.317609,
+    "lng": 114.1709284
+  },
+  {
+    "id": 133,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "몽콕 금붕어 시장 (Goldfish Market)",
+    "desc": "[후보 · 홍콩 특유 이색 로컬 거리]\n• 유명: 비닐봉지에 담긴 형형색색 금붕어 진열 풍경 (외부 구경 위주)\n• 팁·주소: 매일 11:00~21:45 · 레이디스 마켓 북쪽 도보 10분(0.7km)",
+    "lat": 22.3228283,
+    "lng": 114.1699284
+  },
+  {
+    "id": 134,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "템플 스트리트 야시장 (Temple Street)",
+    "desc": "[후보 · 조던 호주우유공사 도보 6분]\n• 유명: 홍콩 영화 느낌 네온·노점·점집 거리\n• 팁·주소: 매일 14:00~23:00 (18시 이후 활기) · 조던역 A출구 도보 4분",
+    "lat": 22.3065185,
+    "lng": 114.1699805
+  },
+  {
+    "id": 135,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "아트 레인 (Art Lane 벽화거리)",
+    "desc": "[후보 · 홍콩섬 서쪽 알록달록 벽화 골목]\n• 유명: 건물 외벽 대형 벽화 포토존 (케네디타운 이동 길목)\n• 팁·주소: 24시간 개방(야외) · 사이잉푼역 A1출구 도보 6분(청칭 St)",
+    "lat": 22.2873197,
+    "lng": 114.1414133
+  },
+  {
+    "id": 136,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "가우룽 공중 부두 (Kowloon Public Pier)",
+    "desc": "[후보 · 침사추이 시계탑 바로 옆 부두 포토스팟]\n• 유명: 빅토리아 하버 정면 야경·홍콩섬 스카이라인 인생사진\n• 팁·주소: 24시간 개방(야외) · 침사추이 시계탑 도보 1~2분 · 10 Salisbury Rd",
+    "lat": 22.2930474,
+    "lng": 114.1696429
+  },
+  {
+    "id": 137,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "1881 헤리티지 (1881 Heritage)",
+    "desc": "[12/17(목) 오후 침사추이 · 빅토리아 양식 포토스팟]\n• 유명: 유럽풍 건축물·크리스마스 시즌 대형 장식 포토존\n• 팁·주소: 매일 07:00~24:00 · 하버시티·시계탑 바로 길 건너 · 2A Canton Rd",
+    "lat": 22.2951817,
+    "lng": 114.1697595
+  },
+  {
+    "id": 138,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "홍콩 인생네컷 · 몽콕 (Fotato)",
+    "desc": "[후보 · 12/19(토) 16:30 몽콕 동선] 릴스에서 뜨는 몽콕 빌딩 2층 편집샵 안 홍콩 인생네컷(@fotato_ftt)\n• 유명: 홍콩 감성 프레임 네컷사진 (레이디스 마켓 한복판)\n• 팁·주소: Floor 2, 45-47 Tung Choi Street, 55 Shantung St · 평일 낮에도 약 20분 웨이팅 발생",
+    "lat": 22.3178056,
+    "lng": 114.1707722
+  },
+  {
+    "id": 139,
+    "cat": "📸 갈만한 데 (포토·야경)",
+    "name": "구룡채성 공원 (구룡성채 세트장)",
+    "desc": "[12/17(목) 09:00 · 영화 세트장 무료 전시] 〈구룡성채: 무법지대〉 1:1 세트장 전시 (매일 09:00~19:00 · 공원 06:30~23:00, 무료)\n• 유명: 영화 속 1980년대 골목길·어묵공장·치과·이발소·차슈판 식당 재현 (아문 앞 당일 08:45부터 무료 티켓 배부, 평일 오전 25분 관람)\n• 팁·주소: Tung Tau Tsuen Rd, Kowloon City · 초이홍 아파트→10번 버스 24분(또는 택시 10분) / 몽콕 캄와카페→우버·택시 12분",
+    "lat": 22.3321296,
+    "lng": 114.1903285
+  }
+];
+
+const CAT_STYLE = {
+  '🍚 밥집': { color: '#ef4444', bg: '#fee2e2', text: '#b91c1c', emoji: '🍚' },
+  '☕ 카페·디저트': { color: '#f97316', bg: '#ffedd5', text: '#c2410c', emoji: '☕' },
+  '📸 갈만한 데 (포토·야경)': { color: '#2563eb', bg: '#dbeafe', text: '#1d4ed8', emoji: '📸' },
+  '🛍️ 숙소·쇼핑': { color: '#10b981', bg: '#d1fae5', text: '#047857', emoji: '🛍️' }
+};
+
+let activeCat = 'ALL';
+let searchQuery = '';
+let isListView = false;
+let selectedId = null;
+let userPos = null;
+let userMarker = null;
+let watchId = null;
+
+const map = L.map('map', { zoomControl: false }).setView([22.288, 114.185], 13);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  maxZoom: 19,
+  attribution: '&copy; OpenStreetMap &copy; CARTO'
+}).addTo(map);
+
+const markerLayer = L.layerGroup().addTo(map);
+const markersById = {};
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function formatDist(km) {
+  if (km == null) return '';
+  return km < 1 ? Math.round(km * 1000) + 'm' : km.toFixed(1) + 'km';
+}
+
+function makeIcon(place, isSelected) {
+  const st = CAT_STYLE[place.cat] || { color: '#475569', emoji: '📍' };
+  return L.divIcon({
+    className: 'pin-wrap',
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    html: `<div class="pin-dot ${isSelected ? 'selected' : ''}" style="background:${st.color}">${st.emoji}</div>`
+  });
+}
+
+function formatDescHtml(desc) {
+  if (!desc) return '<div class="desc-line">설명 없음</div>';
+  const parts = desc.split(/(?=•\s*)/g).map(s => s.trim()).filter(Boolean);
+  return parts.map(part => {
+    const clean = part.replace(/^•\s*/, '');
+    const m = clean.match(/^([^:：]+[:：])\s*(.*)$/);
+    if (m) {
+      return `<div class="desc-line"><span class="desc-label">${escapeHtml(m[1])}</span>${escapeHtml(m[2])}</div>`;
+    }
+    return `<div class="desc-line">${escapeHtml(clean)}</div>`;
+  }).join('');
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function getFiltered() {
+  const q = searchQuery.trim().toLowerCase();
+  let list = PLACES.filter(p => {
+    if (activeCat !== 'ALL' && p.cat !== activeCat) return false;
+    if (q && !p.name.toLowerCase().includes(q) && !p.desc.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if (userPos) {
+    list = list.map(p => ({ ...p, _dist: haversineKm(userPos.lat, userPos.lng, p.lat, p.lng) }))
+               .sort((a, b) => a._dist - b._dist);
+  }
+  return list;
+}
+
+function renderMarkers() {
+  markerLayer.clearLayers();
+  const list = getFiltered();
+  list.forEach(p => {
+    const m = L.marker([p.lat, p.lng], { icon: makeIcon(p, p.id === selectedId) });
+    m.on('click', () => openSheet(p));
+    m.addTo(markerLayer);
+    markersById[p.id] = m;
+  });
+}
+
+function renderList() {
+  const list = getFiltered();
+  document.getElementById('listCount').textContent =
+    `검색 결과 ${list.length}곳` + (userPos ? ' (내 위치 가까운 순)' : '');
+  const container = document.getElementById('listItems');
+  container.innerHTML = list.map(p => {
+    const st = CAT_STYLE[p.cat] || { bg: '#e2e8f0', text: '#334155', emoji: '📍' };
+    const dist = p._dist != null ? `<span class="dist-tag">${formatDist(p._dist)}</span>` : '';
+    return `
+      <div class="list-card" data-id="${p.id}">
+        <div class="list-card-top">
+          <span class="cat-badge" style="background:${st.bg};color:${st.text};margin:0">${escapeHtml(p.cat)}</span>
+          ${dist}
+        </div>
+        <div class="list-card-name">${escapeHtml(p.name)}</div>
+        <div class="list-card-desc">${escapeHtml(p.desc)}</div>
+      </div>`;
+  }).join('');
+  container.querySelectorAll('.list-card').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = Number(el.dataset.id);
+      const p = PLACES.find(x => x.id === id);
+      if (p) {
+        toggleList(false);
+        map.setView([p.lat, p.lng], 16, { animate: true });
+        openSheet(p);
+      }
+    });
+  });
+}
+
+function openSheet(p) {
+  selectedId = p.id;
+  renderMarkers();
+  const st = CAT_STYLE[p.cat] || { bg: '#e2e8f0', text: '#334155' };
+  const badge = document.getElementById('sheetBadge');
+  badge.textContent = p.cat;
+  badge.style.background = st.bg;
+  badge.style.color = st.text;
+
+  const distEl = document.getElementById('sheetDist');
+  if (userPos) {
+    distEl.textContent = '내 위치에서 ' + formatDist(haversineKm(userPos.lat, userPos.lng, p.lat, p.lng));
+  } else {
+    distEl.textContent = '';
+  }
+
+  document.getElementById('sheetTitle').textContent = p.name;
+  document.getElementById('sheetDesc').innerHTML = formatDescHtml(p.desc);
+  document.getElementById('btnDir').href = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=transit`;
+  document.getElementById('btnOpen').href = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+
+  document.getElementById('sheet').classList.add('open');
+  document.getElementById('fabGroup').classList.add('shifted');
+  document.getElementById('areaPills').classList.add('shifted');
+}
+
+function closeSheet() {
+  selectedId = null;
+  document.getElementById('sheet').classList.remove('open');
+  document.getElementById('fabGroup').classList.remove('shifted');
+  document.getElementById('areaPills').classList.remove('shifted');
+  renderMarkers();
+}
+
+function toggleList(force) {
+  isListView = typeof force === 'boolean' ? force : !isListView;
+  document.getElementById('listView').classList.toggle('open', isListView);
+  document.getElementById('viewToggle').textContent = isListView ? '🗺️ 지도' : '📋 목록';
+  if (isListView) {
+    closeSheet();
+    renderList();
+  }
+}
+
+document.getElementById('sheetClose').addEventListener('click', closeSheet);
+map.on('click', closeSheet);
+document.getElementById('viewToggle').addEventListener('click', () => toggleList());
+
+document.querySelectorAll('#chipRow .chip').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#chipRow .chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    activeCat = btn.dataset.cat;
+    renderMarkers();
+    if (isListView) renderList();
+  });
+});
+
+document.querySelectorAll('.area-pill').forEach(btn => {
+  btn.addEventListener('click', () => {
+    closeSheet();
+    map.setView([Number(btn.dataset.lat), Number(btn.dataset.lng)], Number(btn.dataset.zoom), { animate: true });
+  });
+});
+
+const searchInput = document.getElementById('searchInput');
+const searchClear = document.getElementById('searchClear');
+searchInput.addEventListener('input', () => {
+  searchQuery = searchInput.value;
+  searchClear.style.display = searchQuery ? 'flex' : 'none';
+  renderMarkers();
+  if (isListView) renderList();
+});
+searchClear.addEventListener('click', () => {
+  searchInput.value = '';
+  searchQuery = '';
+  searchClear.style.display = 'none';
+  renderMarkers();
+  if (isListView) renderList();
+});
+
+document.getElementById('gpsBtn').addEventListener('click', () => {
+  if (!navigator.geolocation) {
+    alert('이 브라우저에서는 위치 기능을 지원하지 않습니다.');
+    return;
+  }
+  const btn = document.getElementById('gpsBtn');
+  btn.classList.add('gps-on');
+  navigator.geolocation.getCurrentPosition(pos => {
+    userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    if (!userMarker) {
+      userMarker = L.marker([userPos.lat, userPos.lng], {
+        icon: L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8], html: '<div class="user-dot"></div>' })
+      }).addTo(map);
+    } else {
+      userMarker.setLatLng([userPos.lat, userPos.lng]);
+    }
+    map.setView([userPos.lat, userPos.lng], 15, { animate: true });
+    if (isListView) renderList();
+  }, () => {
+    btn.classList.remove('gps-on');
+    alert('위치 권한을 허용하면 내 주변 거리와 현재 위치가 표시됩니다.');
+  }, { enableHighAccuracy: true, timeout: 8000 });
+
+  if (!watchId) {
+    watchId = navigator.geolocation.watchPosition(pos => {
+      userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      if (userMarker) userMarker.setLatLng([userPos.lat, userPos.lng]);
+    });
+  }
+});
+
+renderMarkers();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
